@@ -154,11 +154,13 @@ What the TRV does with it depends on its firmware and its Heating System Mode (D
   Read it back with `'{"read": {"cluster": "hvacThermostat", "attributes": [16473], "options": {"manufacturerCode": 4678}}}'`
   and look for `Read result of 'hvacThermostat': {"16473":1}` in the Zigbee2MQTT logs (log level debug).
 
-In boiler mode the TRV keeps its own hysteresis: measured on firmware 32, it asks for heat at half a
-degree below its target and stops just below it, and it keeps its valve open while idle, so it
-takes the heat at once when the boiler fires. A zone in boiler mode therefore needs no minimum
-difference or minimum valve opening, and still needs **Boiler mode** turned on here: without
-hearing that no heat is available, the TRV keeps waiting for heat that isn't coming.
+In boiler mode the TRV keeps its own hysteresis: measured on firmware 32, it asked for heat again
+at half a degree below its target once its room cooled down, while hearing that no heat was
+available. Where it stops differs: one TRV stopped just below its target, another only at 0.7
+degrees above it. While idle near its target it keeps its valve open, so it takes the heat at once
+when the boiler fires; well above its target it closes. Boiler mode still needs **Boiler mode**
+turned on here: without hearing that no heat is available, the TRV keeps waiting for heat that
+isn't coming.
 
 The `zones` attribute of the heating switch shows every zone, its TRVs, which of them are heating,
 their total valve opening, whether the zone is calling for heat and its load room mean. The Danfoss
