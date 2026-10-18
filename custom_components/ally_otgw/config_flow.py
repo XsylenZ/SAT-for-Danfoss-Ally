@@ -776,6 +776,8 @@ class SatOptionsFlowHandler(config_entries.OptionsFlowWithReload):
             selector.NumberSelectorConfig(min=0.2, max=3.0, step=0.1, unit_of_measurement="°C")
         )
 
+        schema[vol.Required(CONF_USE_DERIVATIVE, default=options[CONF_USE_DERIVATIVE])] = bool
+
         if options[CONF_AUTOMATIC_GAINS]:
             if int(options[CONF_PID_CONTROLLER_VERSION]) < 3:
                 schema[vol.Required(CONF_AUTOMATIC_GAINS_VALUE, default=options[CONF_AUTOMATIC_GAINS_VALUE])] = selector.NumberSelector(

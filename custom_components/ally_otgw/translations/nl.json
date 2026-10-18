@@ -184,7 +184,8 @@
           "integral": "Integraal (kI)",
           "maximum_setpoint": "Maximaal Setpoint",
           "pid_controller_version": "Versie van de PID-regelaar",
-          "proportional": "Proportioneel (kP)"
+          "proportional": "Proportioneel (kP)",
+          "use_derivative": "Afgeleide gebruiken (kD)"
         },
         "data_description": {
           "automatic_gains_value": "De waarde die wordt gebruikt voor automatische versterkingen in de PID-regelaar.",
@@ -195,7 +196,8 @@
           "overshoot_hold": "De minimale fout die een ruimte blijft bijdragen zolang de thermostaat nog verwarming vraagt, zodat er warmte gevraagd wordt totdat de thermostaat zelf tevreden is. Volgt hoe ver de klep open staat: de volle waarde bij een wijd open klep, minder naarmate hij sluit, minstens 0.2.",
           "integral": "De integraalterm (kI) in de PID-regelaar, verantwoordelijk voor het verminderen van de blijvende fout.",
           "maximum_setpoint": "De optimale temperatuur voor efficiënte werking van de ketel.",
-          "proportional": "De proportionele term (kP) in de PID-regelaar, verantwoordelijk voor de directe reactie op fouten."
+          "proportional": "De proportionele term (kP) in de PID-regelaar, verantwoordelijk voor de directe reactie op fouten.",
+          "use_derivative": "Laat de afgeleide term van de PID het setpoint dempen als ruimtes snel opwarmen of afkoelen. Een TRV meet vlak naast zijn radiator, die sneller opwarmt dan de ruimte, dus de afgeleide kan een brandbeurt afbreken terwijl de ruimtes nog onder hun doel zitten. Zet hem uit om alleen op het verschil en de integraal te sturen."
         },
         "description": "Algemene instellingen en configuraties.",
         "title": "Algemeen"

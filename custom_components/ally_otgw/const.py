@@ -102,6 +102,7 @@ CONF_HEATING_MODE = "heating_mode"
 CONF_HEATING_SYSTEM = "heating_system"
 CONF_HEATING_CURVE_COEFFICIENT = "heating_curve_coefficient"
 CONF_OVERSHOOT_HOLD = "overshoot_hold"
+CONF_USE_DERIVATIVE = "use_derivative"
 
 # Zones: Home Assistant areas whose Danfoss Ally TRVs are controlled together
 CONF_ZONES = "zones"
@@ -214,6 +215,7 @@ OPTIONS_DEFAULTS = {
 
     CONF_HEATING_CURVE_COEFFICIENT: 2.0,
     CONF_OVERSHOOT_HOLD: 0.5,
+    CONF_USE_DERIVATIVE: True,
     CONF_ZONES: [],
     CONF_LOAD_BALANCING_INTERVAL: 15,
     CONF_FROST_GUARD_TEMPERATURE: 10.0,

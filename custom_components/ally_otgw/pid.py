@@ -30,6 +30,7 @@ class PID:
             integral_time_limit: float = 300,
             sample_time_limit: Optional[float] = 10,
             version: int = 3,
+            use_derivative: bool = True,
     ) -> None:
         """
         Initialize the PID controller.
@@ -45,6 +46,7 @@ class PID:
         :param integral_time_limit: Minimum time between integral updates in seconds.
         :param sample_time_limit: Minimum time between PID updates, in seconds.
         :param version: The version of the automatic gain calculation.
+        :param use_derivative: Whether the derivative term takes part at all.
         """
         self._kp: float = kp
         self._ki: float = ki
@@ -56,6 +58,7 @@ class PID:
         self._automatic_gains_value: float = automatic_gain_value
         self._derivative_time_weight: float = derivative_time_weight
         self._heating_curve_coefficient: float = heating_curve_coefficient
+        self._use_derivative: bool = use_derivative
 
         self._last_interval_updated: float = monotonic()
         self._integral_time_limit: float = max(integral_time_limit, 1)
@@ -286,6 +289,10 @@ class PID:
     @property
     def kd(self) -> float | None:
         """Return the value of kd based on the current configuration."""
+        # TRVs that measure next to their radiator warm up faster than the room, the derivative would mostly react to that
+        if not self._use_derivative:
+            return 0.0
+
         if self._automatic_gains:
             if self._last_heating_curve_value is None:
                 return 0.0

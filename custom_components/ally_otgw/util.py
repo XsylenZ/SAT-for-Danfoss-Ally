@@ -32,6 +32,7 @@ def create_pid_controller(config_options) -> PID:
     derivative_time_weight = float(config_options.get(CONF_DERIVATIVE_TIME_WEIGHT))
     heating_curve_coefficient = float(config_options.get(CONF_HEATING_CURVE_COEFFICIENT))
     sample_time_limit = convert_time_str_to_seconds(config_options.get(CONF_SAMPLE_TIME))
+    use_derivative = bool(config_options.get(CONF_USE_DERIVATIVE, True))
 
     # Return a new PID controller instance with the given configuration options
     return PID(
@@ -43,7 +44,8 @@ def create_pid_controller(config_options) -> PID:
 
         kp=kp, ki=ki, kd=kd,
         automatic_gains=automatic_gains,
-        sample_time_limit=sample_time_limit
+        sample_time_limit=sample_time_limit,
+        use_derivative=use_derivative,
     )
 
 

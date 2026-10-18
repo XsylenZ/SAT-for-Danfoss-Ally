@@ -158,7 +158,9 @@ In boiler mode the TRV keeps its own hysteresis: measured on firmware 32, it ask
 at half a degree below its target once its room cooled down, while hearing that no heat was
 available. Where it stops differs: one TRV stopped just below its target, another only at 0.7
 degrees above it. While idle near its target it keeps its valve open, so it takes the heat at once
-when the boiler fires; well above its target it closes. Boiler mode still needs **Boiler mode**
+when the boiler fires; well above its target it closes. Zigbee2MQTT describes `heat_available`
+off as a way to save battery: the TRV appears not to run its motor while no heat is available.
+Live, valves mostly stayed where they were, with an occasional small move. Boiler mode still needs **Boiler mode**
 turned on here: without hearing that no heat is available, the TRV keeps waiting for heat that
 isn't coming.
 
@@ -172,7 +174,7 @@ Changing any setting reloads the integration; no restart of Home Assistant is ne
 
 | Where | Settings |
 |---|---|
-| Configure → General | PID controller, maximum setpoint, heating curve coefficient, **Overshoot Hold** |
+| Configure → General | PID controller, maximum setpoint, heating curve coefficient, **Overshoot Hold**, **Use Derivative** |
 | Configure → Zones | The zones and their settings, including **load balancing** |
 | Configure → System Configuration | Duty cycles, sensor age, **load balancing interval**, **circulate residual heat**, **frost guard**, **outside temperature fallback** |
 | Configure → Advanced Options | PWM, consumption, relative modulation, sample time |
@@ -195,6 +197,10 @@ Changing any setting reloads the integration; no restart of Home Assistant is ne
 - Without the outside temperature, the boiler keeps heating on the last known and then an assumed
   value, instead of keeping its last setpoint.
 - Switching the room that drives the boiler no longer causes a derivative spike in the PID.
+- The derivative of the PID can be turned off (**Use Derivative**, on by default). A TRV measures
+  right next to its radiator, which warms up faster than the room: live, the derivative dropped
+  the setpoint from 64 to 40 °C while the rooms were still up to 0.9 °C below their target, ending
+  the burn early. Without it, the boiler steers on the difference and the integral only.
 - Changing settings keeps the connection to the gateway; a gateway that doesn't accept the
   connection is retried by Home Assistant instead of hanging.
 - No error reporting to external services.

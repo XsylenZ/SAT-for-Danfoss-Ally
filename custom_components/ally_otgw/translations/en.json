@@ -191,7 +191,8 @@
           "maximum_setpoint": "Maximum Setpoint",
           "dynamic_minimum_setpoint_version": "Minimum Setpoint Controller Version",
           "pid_controller_version": "PID Controller Version",
-          "proportional": "Proportional (kP)"
+          "proportional": "Proportional (kP)",
+          "use_derivative": "Use Derivative (kD)"
         },
         "data_description": {
           "automatic_gains_value": "The value used for automatic gains in the PID controller.",
@@ -202,7 +203,8 @@
           "overshoot_hold": "The minimum error a room keeps contributing while its thermostat still reports heating, so heat is requested until the thermostat itself is satisfied. It follows how far the valve is open: the full value with a wide open valve, less as it closes, at least 0.2.",
           "integral": "The integral term (kI) in the PID controller, responsible for reducing steady-state error.",
           "maximum_setpoint": "The optimal temperature for efficient boiler operation.",
-          "proportional": "The proportional term (kP) in the PID controller, responsible for the immediate response to errors."
+          "proportional": "The proportional term (kP) in the PID controller, responsible for the immediate response to errors.",
+          "use_derivative": "Let the derivative term of the PID damp the setpoint when rooms warm up or cool down fast. A TRV measures right next to its radiator, which warms up faster than the room, so the derivative can cut a burn short while the rooms are still below their target. Turn it off to steer on the difference and the integral only."
         },
         "description": "General settings and configurations.",
         "title": "General"
