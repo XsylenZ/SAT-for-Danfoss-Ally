@@ -40,6 +40,7 @@ ZONE_TEXTS = {
         "none": "No zones yet, choose *Add or remove zones*.", "no_trvs": "no Danfoss Ally TRVs found in this area",
         "load_balancing": ", load balancing",
         "boiler_mode": ", boiler mode",
+        "setpoint_offset": ", offset {setpoint_offset:+g} °C",
         "minimum_opening": ", from {minimum_opening}% valve opening",
         "minimum_difference": ", from {minimum_difference:g} °C below target",
     },
@@ -50,6 +51,7 @@ ZONE_TEXTS = {
         "none": "Nog geen zones, kies *Zones toevoegen of verwijderen*.", "no_trvs": "geen Danfoss Ally-kranen gevonden in deze ruimte",
         "load_balancing": ", lastverdeling",
         "boiler_mode": ", ketelmodus",
+        "setpoint_offset": ", afwijking {setpoint_offset:+g} °C",
         "minimum_opening": ", vanaf {minimum_opening}% klepopening",
         "minimum_difference": ", vanaf {minimum_difference:g} °C onder doel",
     },
@@ -692,6 +694,9 @@ class SatOptionsFlowHandler(config_entries.OptionsFlowWithReload):
                 ),
                 vol.Required(CONF_ZONE_LOAD_BALANCING, default=settings[CONF_ZONE_LOAD_BALANCING]): bool,
                 vol.Required(CONF_ZONE_BOILER_MODE, default=settings[CONF_ZONE_BOILER_MODE]): bool,
+                vol.Required(CONF_ZONE_SETPOINT_OFFSET, default=settings[CONF_ZONE_SETPOINT_OFFSET]): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=-2.5, max=2.5, step=0.1, unit_of_measurement="°C")
+                ),
             })
         )
 
@@ -734,6 +739,9 @@ class SatOptionsFlowHandler(config_entries.OptionsFlowWithReload):
 
         if settings[CONF_ZONE_BOILER_MODE]:
             line += texts["boiler_mode"]
+
+        if settings[CONF_ZONE_SETPOINT_OFFSET]:
+            line += texts["setpoint_offset"].format(setpoint_offset=settings[CONF_ZONE_SETPOINT_OFFSET])
 
         return line + f"\n  {', '.join(trvs) or texts['no_trvs']}"
 

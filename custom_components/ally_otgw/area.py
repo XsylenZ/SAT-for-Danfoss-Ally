@@ -33,6 +33,9 @@ class Area:
         # How far the valve of the TRV is open, when it tells us
         self.pi_heating_demand: str | None = pi_heating_demand
 
+        # The TRV regulates to its target plus the offset of its zone, so do we
+        self.setpoint_offset: float = 0.0
+
         # Create controllers with the given configuration options
         self.pid: PID = create_pid_controller(config_options)
         self.heating_curve: HeatingCurve = create_heating_curve_controller(config_data, config_options)
@@ -51,11 +54,14 @@ class Area:
 
     @property
     def target_temperature(self) -> float | None:
-        """Retrieve the target temperature from the climate entity."""
+        """Retrieve the target temperature from the climate entity, plus the setpoint offset the TRV regulates with."""
         if (self._hass is None) or (state := self.state) is None:
             return None
 
-        return float_value(state.attributes.get("temperature"))
+        if (target_temperature := float_value(state.attributes.get("temperature"))) is None:
+            return None
+
+        return round(target_temperature + self.setpoint_offset, 2)
 
     @property
     def current_temperature(self) -> float | None:
@@ -232,6 +238,7 @@ class Areas:
                     area._hass = self._hass
 
                 area.pi_heating_demand = trv.pi_heating_demand
+                area.setpoint_offset = zone.setpoint_offset
                 areas[trv.climate] = area
 
         self._areas = areas
@@ -325,6 +332,13 @@ class Areas:
                     writes[trv.heat_available] = available
 
         return writes
+
+    def setpoint_offsets(self) -> dict[str, float]:
+        """Return the regulation setpoint offset to write to every TRV that needs a new one."""
+        if self._hass is None:
+            return {}
+
+        return {entity_id: value for zone in self._zones for entity_id, value in zone.setpoint_offsets(self._areas, self._hass).items()}
 
     def load_balance(self) -> dict[str, int]:
         """Return the load room mean to write to every TRV that needs a new one."""

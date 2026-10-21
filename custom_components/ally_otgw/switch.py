@@ -857,6 +857,9 @@ class SatHeating(SatEntity, SwitchEntity, RestoreEntity):
         # Determine which zones are calling for heat
         self.areas.update()
 
+        # Let the TRVs regulate with the setpoint offset of their zone
+        await self.async_write_setpoint_offsets()
+
         # Without the outside temperature, make sure the boiler doesn't keep heating on an old setpoint
         if self.current_outside_temperature is None:
             await self._async_control_failsafe()
@@ -946,6 +949,16 @@ class SatHeating(SatEntity, SwitchEntity, RestoreEntity):
                 _LOGGER.warning("Could not write load room mean %d to %s: %s", value, entity_id, exception)
 
         self.async_write_ha_state()
+
+    async def async_write_setpoint_offsets(self) -> None:
+        """Write the setpoint offset of their zone to the TRVs that have another one."""
+        for entity_id, value in self.areas.setpoint_offsets().items():
+            _LOGGER.info("Writing setpoint offset %.1f to %s", value, entity_id)
+
+            try:
+                await self.hass.services.async_call(NUMBER_DOMAIN, SERVICE_SET_VALUE, {ATTR_ENTITY_ID: entity_id, ATTR_VALUE: value}, blocking=True)
+            except Exception as exception:
+                _LOGGER.warning("Could not write setpoint offset %.1f to %s: %s", value, entity_id, exception)
 
     async def async_tell_heat_available(self, supplying: bool) -> None:
         """Write "heat available" to the TRVs that need to hear something else than they know."""

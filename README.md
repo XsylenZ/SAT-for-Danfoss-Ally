@@ -164,8 +164,25 @@ Live, valves mostly stayed where they were, with an occasional small move. Boile
 turned on here: without hearing that no heat is available, the TRV keeps waiting for heat that
 isn't coming.
 
+### Setpoint offset
+
+A TRV measures right next to its radiator, so the room itself is often colder than the TRV shows:
+live, the TV corner was 19–19.5 °C at sitting height while its TRVs showed 19.8–20.0 °C. With a
+**Setpoint offset** for a zone (−2.5 to +2.5 °C, 0 by default), every TRV of that zone gets it
+written to `regulation_setpoint_offset` and regulates to its target plus the offset, and this
+integration heats for that same target. Your schedule keeps its own temperatures. Measure the room
+at sitting height for a while and set the difference, e.g. +0.6 when the TRVs show 20 °C and the
+room is 19.4 °C.
+
+- The offset is written only when a TRV has another one, and while the heating switch is on.
+- The integration owns the offset of these TRVs: a value set by hand is overwritten with the one
+  of its zone, so 0 when the zone has none.
+- Removing the integration sets it back to 0.
+- The direction follows the Danfoss name (target plus offset). After setting it, check that the TRV
+  keeps heating up to its target plus the offset.
+
 The `zones` attribute of the heating switch shows every zone, its TRVs, which of them are heating,
-their total valve opening, whether the zone is calling for heat and its load room mean. The Danfoss
+their total valve opening, whether the zone is calling for heat, its setpoint offset and its load room mean. The Danfoss
 Ally TRVs sensor shows the `load_estimate` and `load_room_mean` of every TRV.
 
 ## Settings
@@ -175,7 +192,7 @@ Changing any setting reloads the integration; no restart of Home Assistant is ne
 | Where | Settings |
 |---|---|
 | Configure → General | PID controller, maximum setpoint, heating curve coefficient, **Overshoot Hold**, **Use Derivative** |
-| Configure → Zones | The zones and their settings, including **load balancing** |
+| Configure → Zones | The zones and their settings, including **load balancing**, **boiler mode** and **setpoint offset** |
 | Configure → System Configuration | Duty cycles, sensor age, **load balancing interval**, **circulate residual heat**, **frost guard**, **outside temperature fallback** |
 | Configure → Advanced Options | PWM, consumption, relative modulation, sample time |
 | ⋮ → Reconfigure | Gateway connection, outside temperature, overshoot protection value |

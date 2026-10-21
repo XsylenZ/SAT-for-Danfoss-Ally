@@ -18,6 +18,7 @@ from .const import (
     CONF_ZONE_AREA,
 )
 from .coordinator import SatDataUpdateCoordinatorFactory
+from .helpers import float_value
 from .services import async_register_services
 from .switch import SatHeating
 from .zones import discover_trvs
@@ -82,12 +83,19 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Handle removal of the integration: the TRVs we told no heat was available get the factory default back.
+    """Handle removal of the integration: the TRVs we told no heat was available, or gave a setpoint offset, get the factory default back.
 
     Not on every unload, a reload would only make the TRVs switch back and forth.
     """
     for zone in entry.options.get(CONF_ZONES) or []:
         for trv in discover_trvs(hass, zone[CONF_ZONE_AREA]):
+            # The setpoint offset we wrote goes back to none
+            if trv.regulation_setpoint_offset is not None and (state := hass.states.get(trv.regulation_setpoint_offset)) is not None and float_value(state.state):
+                try:
+                    await hass.services.async_call("number", "set_value", {ATTR_ENTITY_ID: trv.regulation_setpoint_offset, "value": 0}, blocking=True)
+                except Exception as exception:
+                    _LOGGER.warning("Could not set the setpoint offset of %s back to 0: %s", trv.regulation_setpoint_offset, exception)
+
             if trv.heat_available is None or (state := hass.states.get(trv.heat_available)) is None or state.state != "off":
                 continue
 

@@ -115,6 +115,7 @@ CONF_ZONE_LOAD_BALANCING = "load_balancing"
 CONF_ZONE_MINIMUM_OPENING = "minimum_opening"
 CONF_ZONE_MINIMUM_DIFFERENCE = "minimum_difference"
 CONF_ZONE_BOILER_MODE = "boiler_mode"
+CONF_ZONE_SETPOINT_OFFSET = "setpoint_offset"
 
 # Once a TRV counts as asking for heat, it keeps counting until its valve is this much below the minimum opening
 ZONE_MINIMUM_OPENING_HYSTERESIS = 5
@@ -135,6 +136,7 @@ ZONE_DEFAULTS = {
     CONF_ZONE_MINIMUM_OPENING: 20,
     CONF_ZONE_MINIMUM_DIFFERENCE: 0.3,
     CONF_ZONE_BOILER_MODE: False,
+    CONF_ZONE_SETPOINT_OFFSET: 0.0,
 }
 
 # The radiator thermostats this integration works with

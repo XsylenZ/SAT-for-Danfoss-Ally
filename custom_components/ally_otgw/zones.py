@@ -30,6 +30,7 @@ class Trv:
     load_room_mean: str | None = None
     area_id: str | None = None
     heat_available: str | None = None
+    regulation_setpoint_offset: str | None = None
 
 
 def is_ally(device: device_registry.DeviceEntry) -> bool:
@@ -67,6 +68,7 @@ def discover_trvs(hass: HomeAssistant, area_id: str | None = None) -> list[Trv]:
             load_room_mean=_find_entity(device_entities, NUMBER_DOMAIN, "load_room_mean"),
             area_id=trv_area_id,
             heat_available=_find_entity(device_entities, SWITCH_DOMAIN, "heat_available"),
+            regulation_setpoint_offset=_find_entity(device_entities, NUMBER_DOMAIN, "regulation_setpoint_offset"),
         ))
 
     return sorted(trvs, key=lambda trv: trv.climate)
@@ -99,6 +101,7 @@ class Zone:
         self.minimum_opening: float = float(settings[CONF_ZONE_MINIMUM_OPENING])
         self.minimum_difference: float = float(settings[CONF_ZONE_MINIMUM_DIFFERENCE])
         self.boiler_mode: bool = bool(settings[CONF_ZONE_BOILER_MODE])
+        self.setpoint_offset: float = round(float(settings[CONF_ZONE_SETPOINT_OFFSET]), 1)
         self.load_room_mean: int | None = None
 
         self.trvs: list[Trv] = []
@@ -199,9 +202,29 @@ class Zone:
             "heating": self.heating,
             "opening": round(self.opening, 1),
             "boiler_mode": self.boiler_mode,
+            "setpoint_offset": self.setpoint_offset,
             "load_balancing": self.load_balancing,
             "load_room_mean": self.load_room_mean,
         }
+
+    def setpoint_offsets(self, areas: dict[str, "Area"], hass: HomeAssistant) -> dict[str, float]:
+        """Return the regulation setpoint offset to write to the TRVs of this zone, only where it differs from what they have.
+
+        A TRV measures right next to its radiator, which is warmer than the room. With an offset, it regulates to its target
+        plus the offset, so the room itself reaches the target.
+        """
+        writes = {}
+        for trv in self.trvs:
+            if trv.regulation_setpoint_offset is None or not areas[trv.climate].available:
+                continue
+
+            if (state := hass.states.get(trv.regulation_setpoint_offset)) is None or (current := float_value(state.state)) is None:
+                continue
+
+            if round(current, 1) != self.setpoint_offset:
+                writes[trv.regulation_setpoint_offset] = self.setpoint_offset
+
+        return writes
 
     def load_balance(self, areas: dict[str, "Area"], hass: HomeAssistant) -> dict[str, int]:
         """Return the load room mean to write to the TRVs of this zone, only where it differs from what they have.

@@ -637,3 +637,52 @@ async def test_boiler_mode_is_left_alone_on_a_reload_and_undone_on_removal(hass:
     assert await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert told == [("turn_on", "switch.radiator_1_heat_available")]
+
+
+@pytest.mark.parametrize("domains, data, options, config", setup(**{CONF_ZONES: [{**ZONE[0], CONF_ZONE_SETPOINT_OFFSET: 0.6}]}))
+async def test_setpoint_offset_is_written_and_heated_for_and_undone_on_removal(hass: HomeAssistant, entry: MockConfigEntry, heating: SatHeating, coordinator: SatFakeCoordinator) -> None:
+    from homeassistant.helpers import entity_registry
+
+    await add_trv(hass, "Woonkamer", "radiator_1")
+    device_id = entity_registry.async_get(hass).async_get("climate.radiator_1").device_id
+    entity_registry.async_get(hass).async_get_or_create("number", "mqtt", "0xradiator_1_regulation_setpoint_offset_zigbee2mqtt", suggested_object_id="radiator_1_regulation_setpoint_offset", device_id=device_id)
+    await hass.async_block_till_done()
+
+    written = []
+
+    async def set_value(call) -> None:
+        written.append((call.data["entity_id"], call.data["value"]))
+        hass.states.async_set(call.data["entity_id"], str(call.data["value"]))
+
+    hass.services.async_register("number", "set_value", set_value)
+    hass.states.async_set("number.radiator_1_regulation_setpoint_offset", "0")
+
+    # The TRV shows 19.8 with a target of 20, the room is colder: it regulates to 20.6, and so do we
+    set_trv(hass, 19.8, 20.0, "heating")
+    await coordinator.async_set_boiler_temperature(57)
+    await heating.async_turn_on()
+    await heating.async_control_heating_loop()
+    assert written == [("number.radiator_1_regulation_setpoint_offset", 0.6)]
+    assert heating.max_error.value == 0.8
+    assert heating.extra_state_attributes["zones"]["woonkamer"]["setpoint_offset"] == 0.6
+
+    # Once it has it, it isn't written again
+    written.clear()
+    await heating.async_control_heating_loop()
+    assert written == []
+
+    # Removing the integration takes the offset away again
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert written == [("number.radiator_1_regulation_setpoint_offset", 0)]
+
+
+@pytest.mark.parametrize("domains, data, options, config", setup())
+async def test_without_setpoint_offset_the_target_is_unchanged(hass: HomeAssistant, entry: MockConfigEntry, heating: SatHeating, coordinator: SatFakeCoordinator) -> None:
+    await add_trv(hass, "Woonkamer", "radiator_1")
+
+    set_trv(hass, 19.8, 20.0, "heating")
+    await coordinator.async_set_boiler_temperature(57)
+    await heating.async_turn_on()
+    await heating.async_control_heating_loop()
+    assert heating.max_error.value == 0.5
