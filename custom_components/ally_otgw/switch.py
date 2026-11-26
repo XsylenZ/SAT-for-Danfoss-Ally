@@ -29,6 +29,7 @@ from .manufacturers.geminox import Geminox
 from .pwm import PWMState
 from .relative_modulation import RelativeModulation, RelativeModulationState
 from .util import create_pid_controller, create_heating_curve_controller, create_pwm_controller, create_minimum_setpoint_controller
+from .warmup import WarmupPlanner
 
 ATTR_SETPOINT = "setpoint"
 ATTR_OPTIMAL_COEFFICIENT = "optimal_coefficient"
@@ -117,6 +118,9 @@ class SatHeating(SatEntity, SwitchEntity, RestoreEntity):
 
         # Create Area controllers
         self.areas = Areas(config_entry.data, config_options)
+
+        # The warm-up planning of the zones that have it, set up with the integration
+        self.warmup: WarmupPlanner | None = None
 
         # Create Relative Modulation controller
         self.relative_modulation = RelativeModulation(coordinator, self._heating_system)
@@ -859,6 +863,10 @@ class SatHeating(SatEntity, SwitchEntity, RestoreEntity):
 
         # Let the TRVs regulate with the setpoint offset of their zone
         await self.async_write_setpoint_offsets()
+
+        # Learn how fast the zones with warm-up planning warm up, this only reads them
+        if self.warmup is not None:
+            self.warmup.async_observe(self.areas, self.current_outside_temperature)
 
         # Without the outside temperature, make sure the boiler doesn't keep heating on an old setpoint
         if self.current_outside_temperature is None:

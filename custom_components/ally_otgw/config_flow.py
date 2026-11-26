@@ -41,6 +41,7 @@ ZONE_TEXTS = {
         "load_balancing": ", load balancing",
         "boiler_mode": ", boiler mode",
         "setpoint_offset": ", offset {setpoint_offset:+g} °C",
+        "warmup_planning": ", warm-up planning",
         "minimum_opening": ", from {minimum_opening}% valve opening",
         "minimum_difference": ", from {minimum_difference:g} °C below target",
     },
@@ -52,6 +53,7 @@ ZONE_TEXTS = {
         "load_balancing": ", lastverdeling",
         "boiler_mode": ", ketelmodus",
         "setpoint_offset": ", afwijking {setpoint_offset:+g} °C",
+        "warmup_planning": ", opwarmplanning",
         "minimum_opening": ", vanaf {minimum_opening}% klepopening",
         "minimum_difference": ", vanaf {minimum_difference:g} °C onder doel",
     },
@@ -697,6 +699,7 @@ class SatOptionsFlowHandler(config_entries.OptionsFlowWithReload):
                 vol.Required(CONF_ZONE_SETPOINT_OFFSET, default=settings[CONF_ZONE_SETPOINT_OFFSET]): selector.NumberSelector(
                     selector.NumberSelectorConfig(min=-2.5, max=2.5, step=0.1, unit_of_measurement="°C")
                 ),
+                vol.Required(CONF_ZONE_WARMUP_PLANNING, default=settings[CONF_ZONE_WARMUP_PLANNING]): bool,
             })
         )
 
@@ -742,6 +745,9 @@ class SatOptionsFlowHandler(config_entries.OptionsFlowWithReload):
 
         if settings[CONF_ZONE_SETPOINT_OFFSET]:
             line += texts["setpoint_offset"].format(setpoint_offset=settings[CONF_ZONE_SETPOINT_OFFSET])
+
+        if settings[CONF_ZONE_WARMUP_PLANNING]:
+            line += texts["warmup_planning"]
 
         return line + f"\n  {', '.join(trvs) or texts['no_trvs']}"
 

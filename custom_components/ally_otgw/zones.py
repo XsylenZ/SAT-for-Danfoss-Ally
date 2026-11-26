@@ -102,6 +102,7 @@ class Zone:
         self.minimum_difference: float = float(settings[CONF_ZONE_MINIMUM_DIFFERENCE])
         self.boiler_mode: bool = bool(settings[CONF_ZONE_BOILER_MODE])
         self.setpoint_offset: float = round(float(settings[CONF_ZONE_SETPOINT_OFFSET]), 1)
+        self.warmup_planning: bool = bool(settings[CONF_ZONE_WARMUP_PLANNING])
         self.load_room_mean: int | None = None
 
         self.trvs: list[Trv] = []

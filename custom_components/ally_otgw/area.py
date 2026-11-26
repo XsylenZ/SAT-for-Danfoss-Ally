@@ -308,6 +308,25 @@ class Areas:
         for zone in self._zones:
             zone.update(self._areas, self._hass)
 
+    def temperatures(self, zone: Zone) -> tuple[float, float, frozenset[str]] | None:
+        """Return the mean target (without the offset of the zone) and the mean reading of its available TRVs, and which those are."""
+        values = []
+        for trv in zone.trvs:
+            area = self._areas.get(trv.climate)
+            if area is None or not area.available or (target := area.target_temperature) is None or (current := area.current_temperature) is None:
+                continue
+
+            values.append((trv.climate, target - area.setpoint_offset, current))
+
+        if not values:
+            return None
+
+        return (
+            round(sum(target for _, target, _ in values) / len(values), 2),
+            round(sum(current for _, _, current in values) / len(values), 2),
+            frozenset(climate for climate, _, _ in values),
+        )
+
     def heat_available(self, supplying: bool) -> dict[str, bool]:
         """Return what to tell the TRVs whose "heat available" differs from it.
 

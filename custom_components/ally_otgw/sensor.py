@@ -2,17 +2,19 @@ from __future__ import annotations
 
 import logging
 import typing
+from datetime import datetime
 
 from homeassistant.components.sensor import SensorEntity, SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfPower, UnitOfTemperature, UnitOfVolume
+from homeassistant.const import UnitOfPower, UnitOfTemperature, UnitOfTime, UnitOfVolume
 from homeassistant.core import HomeAssistant, Event, EventStateChangedData
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.util import dt as dt_util
 
 from .const import CONF_MODE, MODE_SERIAL, CONF_NAME, DOMAIN, COORDINATOR, CLIMATE, MODE_SIMULATOR, CONF_MINIMUM_CONSUMPTION, CONF_MAXIMUM_CONSUMPTION
 from .coordinator import SatDataUpdateCoordinator
-from .entity import SatEntity, SatClimateEntity
+from .entity import SatEntity, SatClimateEntity, SatZoneWarmupEntity, zone_warmup_entities
 from .serial import sensor as serial_sensor
 from .simulator import sensor as simulator_sensor
 
@@ -50,6 +52,9 @@ async def async_setup_entry(_hass: HomeAssistant, _config_entry: ConfigEntry, _a
         SatRequestedSetpointSensor(coordinator, _config_entry, climate),
         SatTrvsSensor(coordinator, _config_entry, climate),
     ])
+
+    # The warm-up planning of the zones that have it
+    _async_add_entities(zone_warmup_entities(_hass, _config_entry, SatWarmupTimeSensor, SatTurnOnAtSensor, SatWarmupSpeedSensor))
 
     if coordinator.supports_relative_modulation_management:
         _async_add_entities([SatCurrentPowerSensor(coordinator, _config_entry)])
@@ -369,3 +374,69 @@ class SatBoilerSensor(SatEntity, SensorEntity):
     @property
     def unique_id(self) -> str:
         return f"{self._config_entry.data.get(CONF_NAME).lower()}-boiler-status"
+
+
+class SatWarmupTimeSensor(SatZoneWarmupEntity, SensorEntity):
+    """How long the zone takes to get from its current target to its comfort temperature, with what it learned."""
+    _label = "Warm-up time"
+    _key = "warmup-time"
+    _attr_icon = "mdi:timer-sand"
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+
+    @property
+    def native_value(self) -> int | None:
+        return self._warmup.warmup_minutes()
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        warmup = self._warmup
+        minutes_per_degree, source = warmup.minutes_per_degree(warmup.outside)
+
+        return {
+            "start_temperature": warmup.start_temperature(),
+            "comfort_temperature": warmup.comfort_temperature,
+            "setpoint_offset": warmup.offset,
+            "outside_temperature": warmup.outside,
+            "minutes_per_degree": minutes_per_degree,
+            "based_on": source,
+        }
+
+
+class SatTurnOnAtSensor(SatZoneWarmupEntity, SensorEntity):
+    """When to turn the zone up to its comfort temperature, to be warm at the time it should be."""
+    _label = "Turn on at"
+    _key = "turn-on-at"
+    _attr_icon = "mdi:clock-start"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    @property
+    def native_value(self) -> datetime | None:
+        return self._warmup.turn_on_at(dt_util.utcnow())
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"warm_at": self._warmup.warm_at.strftime("%H:%M"), "warmup_minutes": self._warmup.warmup_minutes()}
+
+
+class SatWarmupSpeedSensor(SatZoneWarmupEntity, SensorEntity):
+    """How many minutes a degree takes in the zone at the current outside temperature, and the warm-ups that is learned from."""
+    _label = "Warm-up speed"
+    _key = "warmup-speed"
+    _attr_icon = "mdi:speedometer-slow"
+    _attr_native_unit_of_measurement = "min/°C"
+
+    @property
+    def native_value(self) -> float:
+        return self._warmup.minutes_per_degree(self._warmup.outside)[0]
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        warmup = self._warmup
+
+        return {
+            "based_on": warmup.minutes_per_degree(warmup.outside)[1],
+            "warm_ups": len(warmup.samples),
+            "warming_up": warmup.warming_up,
+            "samples": [{"minutes_per_degree": sample.minutes_per_degree, "outside_temperature": sample.outside, "at": sample.at} for sample in warmup.samples],
+        }

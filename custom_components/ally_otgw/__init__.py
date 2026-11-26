@@ -16,6 +16,8 @@ from .const import (
     SERVICE_PULSE_WIDTH_MODULATION,
     CONF_ZONES,
     CONF_ZONE_AREA,
+    CONF_ZONE_WARMUP_PLANNING,
+    WARMUP,
 )
 from .coordinator import SatDataUpdateCoordinatorFactory
 from .helpers import float_value
@@ -23,9 +25,10 @@ from .services import async_register_services
 from .switch import SatHeating
 from .zones import discover_trvs
 from .util import get_climate_entities
+from .warmup import WarmupPlanner, WARMUP_STORAGE_VERSION, storage_key
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
-PLATFORMS = [Platform.SWITCH, Platform.SENSOR, Platform.NUMBER, Platform.BINARY_SENSOR]
+PLATFORMS = [Platform.SWITCH, Platform.SENSOR, Platform.NUMBER, Platform.BINARY_SENSOR, Platform.TIME, Platform.BUTTON]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
@@ -51,6 +54,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     # Create the heating controller before the platforms, the sensors of every platform depend on it
     hass.data[DOMAIN][entry.entry_id][CLIMATE] = SatHeating(hass.data[DOMAIN][entry.entry_id][COORDINATOR], entry)
 
+    # The warm-up planning of the zones that have it turned on, with what it learned before
+    warmup = WarmupPlanner(hass, entry.entry_id, [zone[CONF_ZONE_AREA] for zone in entry.options.get(CONF_ZONES) or [] if zone.get(CONF_ZONE_WARMUP_PLANNING)])
+    await warmup.async_load()
+    hass.data[DOMAIN][entry.entry_id][WARMUP] = hass.data[DOMAIN][entry.entry_id][CLIMATE].warmup = warmup
+
     # Forward entry setup for used platforms, the switch first since the sensors follow its state
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS[:1])
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS[1:])
@@ -75,6 +83,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if (data := hass.data.get(DOMAIN, {}).get(entry.entry_id)) is not None:
         await data[COORDINATOR].async_will_remove_from_hass()
 
+        # What the warm-up planning learned or was set to in the last seconds
+        if (warmup := data.get(WARMUP)) is not None:
+            await warmup.async_flush()
+
     # Remove the entry from the data dictionary if all components are unloaded successfully
     if unloaded:
         hass.data[DOMAIN].pop(entry.entry_id, None)
@@ -87,6 +99,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
     Not on every unload, a reload would only make the TRVs switch back and forth.
     """
+    # What the warm-up planning learned goes as well
+    await Store(hass, WARMUP_STORAGE_VERSION, storage_key(entry.entry_id)).async_remove()
+
     for zone in entry.options.get(CONF_ZONES) or []:
         for trv in discover_trvs(hass, zone[CONF_ZONE_AREA]):
             # The setpoint offset we wrote goes back to none

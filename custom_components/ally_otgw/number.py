@@ -4,7 +4,7 @@ from homeassistant.core import HomeAssistant
 
 from .const import *
 from .coordinator import SatDataUpdateCoordinator
-from .entity import SatEntity
+from .entity import SatEntity, SatZoneWarmupEntity, zone_warmup_entities
 
 
 async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry, async_add_entities):
@@ -12,6 +12,9 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry, asyn
 
     if coordinator.supports_hot_water_setpoint_management:
         async_add_entities([SatHotWaterSetpointEntity(coordinator, config_entry)])
+
+    # The comfort temperature of the zones with warm-up planning
+    async_add_entities(zone_warmup_entities(hass, config_entry, SatComfortTemperatureEntity))
 
 
 class SatHotWaterSetpointEntity(SatEntity, NumberEntity):
@@ -65,3 +68,23 @@ class SatHotWaterSetpointEntity(SatEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         """Update the setpoint."""
         await self._coordinator.async_set_control_hot_water_setpoint(value)
+
+
+class SatComfortTemperatureEntity(SatZoneWarmupEntity, NumberEntity):
+    """The temperature the zone should be warm at, to plan its warm-up for. It doesn't change any target."""
+    _label = "Comfort temperature"
+    _key = "comfort-temperature"
+    _attr_icon = "mdi:home-thermometer"
+    _attr_device_class = NumberDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = "°C"
+    _attr_native_min_value = 10.0
+    _attr_native_max_value = 25.0
+    _attr_native_step = 0.5
+
+    @property
+    def native_value(self) -> float:
+        return self._warmup.comfort_temperature
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._warmup.comfort_temperature = round(float(value), 1)
+        self._planner.async_save()

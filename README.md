@@ -181,6 +181,52 @@ room is 19.4 °C.
 - The direction follows the Danfoss name (target plus offset). After setting it, check that the TRV
   keeps heating up to its target plus the offset.
 
+### Warm-up planning
+
+Turning a room up an hour early burns gas for nobody; turning it up when you get up leaves it cold
+for the first hour. With **Warm-up planning** turned on for a zone (off by default), this integration
+learns how fast that zone warms up, and tells you when to turn it up to be warm at the time you want.
+It only reads the zone: it never changes a target or how the boiler is controlled, you turn the zone
+up yourself.
+
+Every zone with planning gets, on the device of this integration:
+
+| Entity | What it is |
+|---|---|
+| **<Zone> Comfort temperature** | The temperature you want it to be (20 °C by default), to plan for |
+| **<Zone> Warm at** | When it should be that warm (07:00 by default) |
+| **<Zone> Warm-up time** | How long it takes from the current target to the comfort temperature, in minutes |
+| **<Zone> Turn on at** | When to turn it up: the next Warm at, minus the warm-up time |
+| **<Zone> Warm-up speed** | Minutes per degree at the current outside temperature, with the warm-ups it learned from |
+| **<Zone> Reset warm-up learning** | Forget what it learned, e.g. after changing the radiators |
+
+How it learns and estimates:
+
+- A warm-up starts when the zone's target goes up at least 1 °C (TRVs turned up one by one within
+  10 minutes count as one) while the zone is at least 0.8 °C below its new target. Everything is
+  measured on the mean reading of its TRVs, which is how the zone as a whole behaves. It's warm once
+  that mean is within 0.2 °C of their target plus the setpoint offset, or once it stopped rising
+  for 30 minutes within 0.8 °C of it, after rising at least half the way: as warm as the zone gets,
+  e.g. with one radiator that always stays behind. The minutes per degree up to there are kept, with
+  the outside temperature.
+- Turned down halfway, TRVs unavailable, or longer than 8 hours: not learned. Once it has 4
+  warm-ups, one that is more than 3 times faster or slower than usual is left out too (a window
+  open).
+- It keeps the last 10 warm-ups, so a change to the radiators is learned within a week or so. With
+  4 or more, at least 3 °C outside apart, it estimates how much slower it gets when it's colder
+  (never faster); with fewer it uses their median, and without any 30 minutes per degree.
+- The warm-up starts from the current reading, or from the current target plus the offset when the
+  room is still warmer than that: set back to 18 °C in the evening, it plans for a room that has
+  cooled down to 18 °C (plus the offset) by the morning. At the comfort temperature already, the
+  warm-up time is 0.
+- What it learned and the times you set are kept across restarts, and also when planning is
+  turned off and on again. Removing the integration removes them.
+- A Turn on at in the past means: turn it up now, it won't be warm in time.
+
+The mean of all TRVs in the zone counts, so one slow radiator doesn't make every estimate too long.
+A zone whose mean stops rising further than 0.8 °C below its target doesn't learn from that
+warm-up: then something else was going on, like the boiler not heating.
+
 The `zones` attribute of the heating switch shows every zone, its TRVs, which of them are heating,
 their total valve opening, whether the zone is calling for heat, its setpoint offset and its load room mean. The Danfoss
 Ally TRVs sensor shows the `load_estimate` and `load_room_mean` of every TRV.
@@ -192,7 +238,7 @@ Changing any setting reloads the integration; no restart of Home Assistant is ne
 | Where | Settings |
 |---|---|
 | Configure → General | PID controller, maximum setpoint, heating curve coefficient, **Overshoot Hold**, **Use Derivative** |
-| Configure → Zones | The zones and their settings, including **load balancing**, **boiler mode** and **setpoint offset** |
+| Configure → Zones | The zones and their settings, including **load balancing**, **boiler mode**, **setpoint offset** and **warm-up planning** |
 | Configure → System Configuration | Duty cycles, sensor age, **load balancing interval**, **circulate residual heat**, **frost guard**, **outside temperature fallback** |
 | Configure → Advanced Options | PWM, consumption, relative modulation, sample time |
 | ⋮ → Reconfigure | Gateway connection, outside temperature, overshoot protection value |
@@ -218,6 +264,8 @@ Changing any setting reloads the integration; no restart of Home Assistant is ne
   right next to its radiator, which warms up faster than the room: live, the derivative dropped
   the setpoint from 64 to 40 °C while the rooms were still up to 0.9 °C below their target, ending
   the burn early. Without it, the boiler steers on the difference and the integral only.
+- **Warm-up planning** per zone (off by default): it learns how fast a zone warms up and tells you
+  when to turn it up to be warm in time, without changing anything itself.
 - Changing settings keeps the connection to the gateway; a gateway that doesn't accept the
   connection is retried by Home Assistant instead of hanging.
 - No error reporting to external services.
