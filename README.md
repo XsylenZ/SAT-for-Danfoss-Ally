@@ -189,7 +189,9 @@ learns how fast that zone warms up, and tells you when to turn it up to be warm 
 It only reads the zone: it never changes a target or how the boiler is controlled, you turn the zone
 up yourself.
 
-Every zone with planning gets, on the device of this integration:
+Every zone with planning gets its own device, **Danfoss Ally OTGW <Zone>**, under the device of this
+integration and in the area of the zone, so these entities show up in that room (an area you give that
+device yourself stays). Turning planning off for a zone removes its device and these entities. It has:
 
 | Entity | What it is |
 |---|---|

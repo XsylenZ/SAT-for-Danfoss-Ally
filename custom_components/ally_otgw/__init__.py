@@ -17,6 +17,7 @@ from .const import (
     CONF_ZONES,
     CONF_ZONE_AREA,
     CONF_ZONE_WARMUP_PLANNING,
+    CONF_NAME,
     WARMUP,
 )
 from .coordinator import SatDataUpdateCoordinatorFactory
@@ -25,6 +26,7 @@ from .services import async_register_services
 from .switch import SatHeating
 from .zones import discover_trvs
 from .util import get_climate_entities
+from .entity import zone_device_identifier
 from .warmup import WarmupPlanner, WARMUP_STORAGE_VERSION, storage_key
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
@@ -58,6 +60,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     warmup = WarmupPlanner(hass, entry.entry_id, [zone[CONF_ZONE_AREA] for zone in entry.options.get(CONF_ZONES) or [] if zone.get(CONF_ZONE_WARMUP_PLANNING)])
     await warmup.async_load()
     hass.data[DOMAIN][entry.entry_id][WARMUP] = hass.data[DOMAIN][entry.entry_id][CLIMATE].warmup = warmup
+
+    # The device of a zone without planning anymore goes, with its entities
+    devices = device_registry.async_get(hass)
+    keep = {zone_device_identifier(entry, area_id) for area_id in warmup.zones}
+    prefix = f"{entry.data.get(CONF_NAME)}-zone-"
+    for device in device_registry.async_entries_for_config_entry(devices, entry.entry_id):
+        if any(domain == DOMAIN and identifier.startswith(prefix) for domain, identifier in device.identifiers) and not device.identifiers & keep:
+            devices.async_remove_device(device.id)
 
     # Forward entry setup for used platforms, the switch first since the sensors follow its state
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS[:1])

@@ -4,12 +4,15 @@ from unittest.mock import patch
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry, device_registry, entity_registry
+from homeassistant.setup import async_setup_component
 from homeassistant.util import dt
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ally_otgw.const import *
 from custom_components.ally_otgw.fake import SatFakeCoordinator
 from custom_components.ally_otgw.switch import SatHeating
+from tests.const import DEFAULT_USER_DATA
 from custom_components.ally_otgw.warmup import ZoneWarmup, Sample, DEFAULT_MINUTES_PER_DEGREE, SOURCE_DEFAULT, SOURCE_MEDIAN, SOURCE_OUTSIDE, storage_key
 from tests.helpers import add_trv
 from tests.test_heating import setup, set_trv, ZONE
@@ -247,3 +250,48 @@ async def test_without_planning_there_are_no_warm_up_entities(hass: HomeAssistan
     assert hass.states.async_entity_ids("time") == []
     assert hass.states.async_entity_ids("button") == []
     assert not [entity_id for entity_id in hass.states.async_entity_ids("sensor") if "warm_up" in entity_id]
+
+
+@pytest.mark.parametrize("domains, data, options, config", setup(**{CONF_ZONES: PLANNING}))
+async def test_the_entities_of_a_zone_are_in_its_area(hass: HomeAssistant, domains: list, data: dict, options: dict, config: dict) -> None:
+    # The rooms exist before the integration is set up, like at home
+    areas = area_registry.async_get(hass)
+    woonkamer = areas.async_create("Woonkamer")
+    hallway = areas.async_create("Gang")
+    for domain, _count in domains:
+        assert await async_setup_component(hass, domain, config)
+    await hass.async_block_till_done()
+
+    entry = MockConfigEntry(domain=DOMAIN, data={**DEFAULT_USER_DATA, **data}, options=options)
+    await hass.config_entries.async_add(entry)
+    await hass.async_block_till_done()
+
+    devices = device_registry.async_get(hass)
+    entities = entity_registry.async_get(hass)
+    main = devices.async_get_device(identifiers={(DOMAIN, entry.data[CONF_NAME])})
+    zone = devices.async_get_device(identifiers={(DOMAIN, f"{entry.data[CONF_NAME]}-zone-woonkamer")})
+
+    # A device for the zone, under the one of the integration, in the area of the zone
+    assert zone is not None and zone.area_id == woonkamer.id
+    assert zone.via_device_id == main.id
+    assert zone.name == f"{NAME} Woonkamer"
+    for entity_id in ("sensor.woonkamer_turn_on_at", "number.woonkamer_comfort_temperature", "time.woonkamer_warm_at", "button.woonkamer_reset_warm_up_learning"):
+        assert entities.async_get(entity_id).device_id == zone.id
+
+    # The rest stays on the device of the integration, and the werkkamer without planning gets no device
+    assert [e.device_id for e in entity_registry.async_entries_for_config_entry(entities, entry.entry_id) if e.domain == "switch"] == [main.id]
+    assert devices.async_get_device(identifiers={(DOMAIN, f"{entry.data[CONF_NAME]}-zone-werkkamer")}) is None
+
+    # An area set by hand stays
+    devices.async_update_device(zone.id, area_id=hallway.id)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert devices.async_get(zone.id).area_id == hallway.id
+
+    # With planning turned off, the device of the zone goes with its entities
+    hass.config_entries.async_update_entry(entry, options={**options, CONF_ZONES: [ZONE[0], PLANNING[1]]})
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert devices.async_get(zone.id) is None
+    assert entities.async_get("sensor.woonkamer_turn_on_at") is None
+    assert devices.async_get(main.id) is not None

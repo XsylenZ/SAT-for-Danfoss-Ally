@@ -47,8 +47,13 @@ class SatClimateEntity(SatEntity):
         self._climate = climate
 
 
+def zone_device_identifier(config_entry: ConfigEntry, area_id: str) -> tuple[str, str]:
+    """The identifier of the device of one zone, which holds the entities of that zone in its area."""
+    return DOMAIN, f"{config_entry.data.get(CONF_NAME)}-zone-{area_id}"
+
+
 class SatZoneWarmupEntity(SatEntity):
-    """An entity of the warm-up planning of one zone, e.g. "Woonkamer Turn on at", on the device of this integration."""
+    """An entity of the warm-up planning of one zone, e.g. "Woonkamer Turn on at", on a device of that zone in its area."""
     _label: str
     _key: str
 
@@ -67,9 +72,27 @@ class SatZoneWarmupEntity(SatEntity):
         self.async_on_remove(self._planner.async_add_listener(self.async_write_ha_state))
 
     @property
+    def _area(self) -> area_registry.AreaEntry | None:
+        return area_registry.async_get(self.hass).async_get_area(self._area_id) if self.hass is not None else None
+
+    @property
+    def _area_name(self) -> str:
+        return area.name if (area := self._area) is not None else self._area_id
+
+    @property
     def name(self) -> str:
-        area = area_registry.async_get(self.hass).async_get_area(self._area_id) if self.hass is not None else None
-        return f"{area.name if area is not None else self._area_id} {self._label}"
+        return f"{self._area_name} {self._label}"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        # A device per zone under the one of this integration, so its entities are in the area of the zone
+        return DeviceInfo(
+            name=f"{NAME} {self._area_name}",
+            identifiers={zone_device_identifier(self._config_entry, self._area_id)},
+            via_device=(DOMAIN, self._config_entry.data.get(CONF_NAME)),
+            # Only used when the device is created, so an area set by hand afterwards stays
+            suggested_area=area.name if (area := self._area) is not None else None,
+        )
 
     @property
     def unique_id(self) -> str:
