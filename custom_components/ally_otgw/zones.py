@@ -103,6 +103,7 @@ class Zone:
         self.boiler_mode: bool = bool(settings[CONF_ZONE_BOILER_MODE])
         self.setpoint_offset: float = round(float(settings[CONF_ZONE_SETPOINT_OFFSET]), 1)
         self.warmup_planning: bool = bool(settings[CONF_ZONE_WARMUP_PLANNING])
+        self.water_learning: bool = bool(settings[CONF_ZONE_WATER_LEARNING])
         self.load_room_mean: int | None = None
 
         self.trvs: list[Trv] = []
@@ -112,8 +113,17 @@ class Zone:
         self.waiting: list[str] = []
         self.opening: float = 0.0
 
+        # Set by the water temperature learning: how much warmer the water has to be for this zone, and whether its call is on hold
+        self.boost: float = 0.0
+        self.on_hold: bool = False
+
         self._waiting_since: float | None = None
         self._asking: set[str] = set()
+
+    @property
+    def wants_boiler(self) -> bool:
+        """Return True when this zone calls for heat, and its call isn't on hold."""
+        return self.calling and not self.on_hold
 
     def update(self, areas: dict[str, "Area"], hass: HomeAssistant | None) -> None:
         """Determine whether this zone is calling for heat."""
@@ -206,6 +216,9 @@ class Zone:
             "setpoint_offset": self.setpoint_offset,
             "load_balancing": self.load_balancing,
             "load_room_mean": self.load_room_mean,
+            "water_temperature_learning": self.water_learning,
+            "boost": self.boost,
+            "on_hold": self.on_hold,
         }
 
     def setpoint_offsets(self, areas: dict[str, "Area"], hass: HomeAssistant) -> dict[str, float]:

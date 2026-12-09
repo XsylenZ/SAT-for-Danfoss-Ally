@@ -42,6 +42,7 @@ ZONE_TEXTS = {
         "boiler_mode": ", boiler mode",
         "setpoint_offset": ", offset {setpoint_offset:+g} °C",
         "warmup_planning": ", warm-up planning",
+        "water_learning": ", water temperature learning",
         "minimum_opening": ", from {minimum_opening}% valve opening",
         "minimum_difference": ", from {minimum_difference:g} °C below target",
     },
@@ -54,6 +55,7 @@ ZONE_TEXTS = {
         "boiler_mode": ", ketelmodus",
         "setpoint_offset": ", afwijking {setpoint_offset:+g} °C",
         "warmup_planning": ", opwarmplanning",
+        "water_learning": ", watertemperatuur leren",
         "minimum_opening": ", vanaf {minimum_opening}% klepopening",
         "minimum_difference": ", vanaf {minimum_difference:g} °C onder doel",
     },
@@ -700,6 +702,7 @@ class SatOptionsFlowHandler(config_entries.OptionsFlowWithReload):
                     selector.NumberSelectorConfig(min=-2.5, max=2.5, step=0.1, unit_of_measurement="°C")
                 ),
                 vol.Required(CONF_ZONE_WARMUP_PLANNING, default=settings[CONF_ZONE_WARMUP_PLANNING]): bool,
+                vol.Required(CONF_ZONE_WATER_LEARNING, default=settings[CONF_ZONE_WATER_LEARNING]): bool,
             })
         )
 
@@ -748,6 +751,9 @@ class SatOptionsFlowHandler(config_entries.OptionsFlowWithReload):
 
         if settings[CONF_ZONE_WARMUP_PLANNING]:
             line += texts["warmup_planning"]
+
+        if settings[CONF_ZONE_WATER_LEARNING]:
+            line += texts["water_learning"]
 
         return line + f"\n  {', '.join(trvs) or texts['no_trvs']}"
 

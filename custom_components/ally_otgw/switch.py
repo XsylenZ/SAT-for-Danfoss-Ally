@@ -30,6 +30,7 @@ from .pwm import PWMState
 from .relative_modulation import RelativeModulation, RelativeModulationState
 from .util import create_pid_controller, create_heating_curve_controller, create_pwm_controller, create_minimum_setpoint_controller
 from .warmup import WarmupPlanner
+from .boost import WaterLearning
 
 ATTR_SETPOINT = "setpoint"
 ATTR_OPTIMAL_COEFFICIENT = "optimal_coefficient"
@@ -121,6 +122,9 @@ class SatHeating(SatEntity, SwitchEntity, RestoreEntity):
 
         # The warm-up planning of the zones that have it, set up with the integration
         self.warmup: WarmupPlanner | None = None
+
+        # The water temperature learning of the zones that have it, set up with the integration
+        self.water_learning: WaterLearning | None = None
 
         # Create Relative Modulation controller
         self.relative_modulation = RelativeModulation(coordinator, self._heating_system)
@@ -329,6 +333,7 @@ class SatHeating(SatEntity, SwitchEntity, RestoreEntity):
             "setpoint": self._setpoint,
             "heating_curve": self.heating_curve.value,
             "requested_setpoint": self.requested_setpoint,
+            "boost": self.areas.boost,
             "minimum_setpoint": self.minimum_setpoint_value,
             "outside_temperature": self.current_outside_temperature,
             "outside_temperature_source": self._outside_source,
@@ -464,7 +469,13 @@ class SatHeating(SatEntity, SwitchEntity, RestoreEntity):
         if self.heating_curve.value is None:
             return MINIMUM_SETPOINT
 
-        return round(max(self.heating_curve.value + self.pid.output, MINIMUM_SETPOINT), 1)
+        # Plus what the zones that call for heat learned they need on top of it
+        return round(max(self.heating_curve.value + self.pid.output + self.areas.boost, MINIMUM_SETPOINT), 1)
+
+    @property
+    def at_maximum_setpoint(self) -> bool:
+        """Return True when we already ask for the warmest water we may."""
+        return self.heating_curve.value is not None and self.requested_setpoint >= self._coordinator.maximum_setpoint - MAXIMUM_SETPOINT_MARGIN
 
     @property
     def pulse_width_modulation_enabled(self) -> bool:
@@ -622,7 +633,7 @@ class SatHeating(SatEntity, SwitchEntity, RestoreEntity):
             # Calculate an optimal heating curve when we are in the deadband of a real room
             if target_temperature is not None and not self._frost_guard_active and -DEADBAND <= max_error.value <= DEADBAND:
                 self.heating_curve.autotune(
-                    setpoint=self.requested_setpoint,
+                    setpoint=self.requested_setpoint - self.areas.boost,
                     target_temperature=target_temperature,
                     outside_temperature=self.current_outside_temperature
                 )
@@ -867,6 +878,10 @@ class SatHeating(SatEntity, SwitchEntity, RestoreEntity):
         # Learn how fast the zones with warm-up planning warm up, this only reads them
         if self.warmup is not None:
             self.warmup.async_observe(self.areas, self.current_outside_temperature)
+
+        # Learn how much warmer the water has to be for the zones with water temperature learning, this may put a call on hold
+        if self.water_learning is not None:
+            self.water_learning.async_observe(self.areas, self.at_maximum_setpoint)
 
         # Without the outside temperature, make sure the boiler doesn't keep heating on an old setpoint
         if self.current_outside_temperature is None:

@@ -262,7 +262,8 @@
           "minimum_difference": "Minimaal temperatuurverschil",
           "boiler_mode": "Ketelmodus",
           "setpoint_offset": "Afwijking setpoint",
-          "warmup_planning": "Opwarmplanning"
+          "warmup_planning": "Opwarmplanning",
+          "water_temperature_learning": "Watertemperatuur leren"
         },
         "data_description": {
           "mode": "Hoe de kranen in deze zone om warmte vragen.",
@@ -274,7 +275,8 @@
           "minimum_difference": "Een kraan begint pas om warmte te vragen als zijn ruimte minstens zoveel onder het doel zit. Een ruimte een tiende graad onder het doel heeft het in de praktijk bereikt. Eenmaal vragend blijft hij vragen tot de kraan tevreden is, zodat de ruimte het doel wel haalt. 0 schakelt dit uit.",
           "boiler_mode": "Vertel de kranen van deze zone of de ketel warmte levert (heat_available), zoals een Danfoss-gateway doet. Daarmee gaan ze in hun ketelmodus, voor een warmtebron die aan en uit gaat, en bewegen ze hun motor niet zolang er geen warmte komt. Uitzetten vertelt ze weer dat er warmte is, de fabrieksinstelling.",
           "setpoint_offset": "Een kraan meet vlak naast zijn radiator, dus de ruimte is vaak kouder dan hij aangeeft. Met een afwijking regelt elke kraan van deze zone naar zijn doel plus de afwijking (geschreven naar regulation_setpoint_offset), en deze integratie stookt daar ook voor. Meet de ruimte op zithoogte en stel het verschil in, bv. +0,6 als de kranen 20 °C aangeven en de ruimte 19,4 °C is. 0 is geen afwijking.",
-          "warmup_planning": "Leer hoe snel deze zone opwarmt, en zie wanneer je hem hoger moet zetten om op tijd warm te zijn. Voegt voor deze zone een Comforttemperatuur en een Warm om-tijd toe om in te stellen, en de sensoren Warm-up time, Turn on at en Warm-up speed. Hij leert van elke keer dat deze zone minstens 1 °C hoger wordt gezet, en leest de zone alleen: hij verandert geen doeltemperatuur en niets aan de ketelregeling."
+          "warmup_planning": "Leer hoe snel deze zone opwarmt, en zie wanneer je hem hoger moet zetten om op tijd warm te zijn. Voegt voor deze zone een Comforttemperatuur en een Warm om-tijd toe om in te stellen, en de sensoren Warm-up time, Turn on at en Warm-up speed. Hij leert van elke keer dat deze zone minstens 1 °C hoger wordt gezet, en leest de zone alleen: hij verandert geen doeltemperatuur en niets aan de ketelregeling.",
+          "water_temperature_learning": "Leer hoeveel warmer dan de stooklijn het water voor deze zone moet zijn, voor ruimtes met een kleine radiator. Zodra de zone niet meer warmer wordt terwijl hij nog onder zijn doel zit, wordt het water voor hem 3 °C warmer, en dat wordt onthouden voor de volgende keer; na elke keer dat hij zijn doel haalde zonder meer nodig te hebben, gaat er weer 1 °C af. Wordt de zone zelfs bij de maximale aanvoertemperatuur niet warmer, dan wordt zijn warmtevraag gepauzeerd tot hij 0,3 °C is afgekoeld, zodat de ketel niet urenlang voor niets brandt. Voegt voor deze zone een sensor Water temperature boost en een knop Reset water temperature learning toe. Dit verandert hoe de ketel wordt geregeld, terwijl deze zone om warmte vraagt."
         }
       },
       "zone_areas": {

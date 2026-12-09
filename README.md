@@ -229,8 +229,42 @@ The mean of all TRVs in the zone counts, so one slow radiator doesn't make every
 A zone whose mean stops rising further than 0.8 °C below its target doesn't learn from that
 warm-up: then something else was going on, like the boiler not heating.
 
+### Water temperature learning
+
+SAT was made for heating one room: one heating curve and one PID decide how warm the water is. With
+zones, every room has its own radiators, and they're not alike: a small radiator gives about half
+its rated heat at 50 °C water, so its room stops getting warmer below its target while the large
+radiators elsewhere have plenty. The PID doesn't push harder then, its integral only works within
+0.1 °C of the target, so the boiler can burn for hours for a few tenths of a degree.
+
+With **Water temperature learning** turned on for a zone (off by default), this integration learns
+how much warmer than the heating curve the water has to be for that zone:
+
+- While the zone calls for heat and is more than 0.2 °C below its target plus the setpoint offset,
+  with the mean reading of its TRVs not rising 0.1 °C for 20 minutes, the water gets 3 °C warmer
+  for it (at most 30 °C on top of the heating curve and the PID). Then it gets another 20 minutes.
+- That boost is kept, also across restarts, and used from the start the next time the zone calls.
+  After every call that reached the target without needing more, 1 °C comes off again, so it
+  settles at what the zone needs.
+- With several zones calling, the one that needs the most decides; without a zone with a boost
+  calling, the water temperature is the same as before.
+- When the zone doesn't get warmer even at the maximum setpoint, its radiators can't do more. Its
+  call is put on hold at the temperature it reached, so the boiler stops, until it cooled down
+  0.3 °C below that; then it heats again, with the boost it has. Turning its TRVs down or up ends
+  the hold. The reason is logged as a warning.
+
+Every zone with learning gets, on its zone device: **<Zone> Water temperature boost** (what it
+learned, with an `on_hold` attribute) and **<Zone> Reset water temperature learning**, e.g. after
+replacing a radiator. Turning learning off keeps what it learned for when it is turned on again;
+removing the integration removes it.
+
+This does change how the boiler is controlled, while that zone calls for heat. A larger radiator is
+the better fix for a room that can't keep up: then the whole house can stay at low, efficient water
+temperatures, while this makes the water warmer for that room.
+
 The `zones` attribute of the heating switch shows every zone, its TRVs, which of them are heating,
-their total valve opening, whether the zone is calling for heat, its setpoint offset and its load room mean. The Danfoss
+their total valve opening, whether the zone is calling for heat, its setpoint offset, its load room mean, and its water
+temperature boost and hold. The Danfoss
 Ally TRVs sensor shows the `load_estimate` and `load_room_mean` of every TRV.
 
 ## Settings
@@ -240,7 +274,7 @@ Changing any setting reloads the integration; no restart of Home Assistant is ne
 | Where | Settings |
 |---|---|
 | Configure → General | PID controller, maximum setpoint, heating curve coefficient, **Overshoot Hold**, **Use Derivative** |
-| Configure → Zones | The zones and their settings, including **load balancing**, **boiler mode**, **setpoint offset** and **warm-up planning** |
+| Configure → Zones | The zones and their settings, including **load balancing**, **boiler mode**, **setpoint offset**, **warm-up planning** and **water temperature learning** |
 | Configure → System Configuration | Duty cycles, sensor age, **load balancing interval**, **circulate residual heat**, **frost guard**, **outside temperature fallback** |
 | Configure → Advanced Options | PWM, consumption, relative modulation, sample time |
 | ⋮ → Reconfigure | Gateway connection, outside temperature, overshoot protection value |
@@ -268,6 +302,9 @@ Changing any setting reloads the integration; no restart of Home Assistant is ne
   the burn early. Without it, the boiler steers on the difference and the integral only.
 - **Warm-up planning** per zone (off by default): it learns how fast a zone warms up and tells you
   when to turn it up to be warm in time, without changing anything itself.
+- **Water temperature learning** per zone (off by default): it learns how much warmer than the
+  heating curve the water has to be for a zone with small radiators, and puts the call of a zone on
+  hold when it doesn't get warmer even at the maximum setpoint.
 - Changing settings keeps the connection to the gateway; a gateway that doesn't accept the
   connection is retried by Home Assistant instead of hanging.
 - No error reporting to external services.

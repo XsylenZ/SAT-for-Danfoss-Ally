@@ -269,7 +269,8 @@
           "minimum_difference": "Minimum temperature difference",
           "boiler_mode": "Boiler mode",
           "setpoint_offset": "Setpoint offset",
-          "warmup_planning": "Warm-up planning"
+          "warmup_planning": "Warm-up planning",
+          "water_temperature_learning": "Water temperature learning"
         },
         "data_description": {
           "mode": "How the TRVs in this zone call for heat.",
@@ -281,7 +282,8 @@
           "minimum_difference": "A TRV only starts asking for heat when its room is at least this far below its target. A room a tenth of a degree below its target has reached it in practice. Once asking, it keeps asking until the TRV is satisfied, so the room does reach its target. 0 turns it off.",
           "boiler_mode": "Tell the TRVs of this zone whether the boiler is supplying heat (heat_available), like a Danfoss gateway does. That puts them in their boiler mode, for a heat source that switches on and off, and they don't move their motor while no heat is coming. Turning it off tells them heat is available again, the factory default.",
           "setpoint_offset": "A TRV measures right next to its radiator, so the room is often colder than it shows. With an offset, every TRV of this zone regulates to its target plus the offset (written to regulation_setpoint_offset), and this integration heats for that as well. Measure the room at sitting height and set the difference, e.g. +0.6 when the TRVs show 20 °C and the room is 19.4 °C. 0 is no offset.",
-          "warmup_planning": "Learn how fast this zone warms up, and tell when to turn it up to be warm in time. Adds, for this zone, a Comfort temperature and a Warm at time to set, and the sensors Warm-up time, Turn on at and Warm-up speed. It learns from every time this zone is turned up by at least 1 °C, and only reads the zone: it doesn't change any target or how the boiler is controlled."
+          "warmup_planning": "Learn how fast this zone warms up, and tell when to turn it up to be warm in time. Adds, for this zone, a Comfort temperature and a Warm at time to set, and the sensors Warm-up time, Turn on at and Warm-up speed. It learns from every time this zone is turned up by at least 1 °C, and only reads the zone: it doesn't change any target or how the boiler is controlled.",
+          "water_temperature_learning": "Learn how much warmer than the heating curve the water has to be for this zone, for rooms with a small radiator. Whenever the zone stops getting warmer while it is still below its target, the water is made 3 °C warmer for it, and that is kept for the next time; after every time it reached its target without needing more, 1 °C comes off again. When the zone doesn't get warmer even at the maximum setpoint, its call is put on hold until it cooled down 0.3 °C, so the boiler doesn't burn for hours for nothing. Adds a Water temperature boost sensor and a Reset water temperature learning button for this zone. This changes how the boiler is controlled, while this zone calls for heat."
         }
       },
       "zone_areas": {

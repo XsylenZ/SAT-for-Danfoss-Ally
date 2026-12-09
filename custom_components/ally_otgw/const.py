@@ -8,6 +8,10 @@ DOMAIN = "ally_otgw"
 CLIMATE = "climate"
 COORDINATOR = "coordinator"
 WARMUP = "warmup"
+WATER_LEARNING = "water_learning"
+
+# Within this of the maximum setpoint, the water is as warm as it gets
+MAXIMUM_SETPOINT_MARGIN = 1.0
 CONFIG_STORE = "config_store"
 
 MODE_FAKE = "fake"
@@ -118,6 +122,7 @@ CONF_ZONE_MINIMUM_DIFFERENCE = "minimum_difference"
 CONF_ZONE_BOILER_MODE = "boiler_mode"
 CONF_ZONE_SETPOINT_OFFSET = "setpoint_offset"
 CONF_ZONE_WARMUP_PLANNING = "warmup_planning"
+CONF_ZONE_WATER_LEARNING = "water_temperature_learning"
 
 # Once a TRV counts as asking for heat, it keeps counting until its valve is this much below the minimum opening
 ZONE_MINIMUM_OPENING_HYSTERESIS = 5
@@ -140,6 +145,7 @@ ZONE_DEFAULTS = {
     CONF_ZONE_BOILER_MODE: False,
     CONF_ZONE_SETPOINT_OFFSET: 0.0,
     CONF_ZONE_WARMUP_PLANNING: False,
+    CONF_ZONE_WATER_LEARNING: False,
 }
 
 # The radiator thermostats this integration works with

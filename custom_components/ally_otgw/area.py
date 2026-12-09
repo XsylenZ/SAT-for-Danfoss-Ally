@@ -199,7 +199,7 @@ class Areas:
         """Return the error values of the TRVs in the zones that are calling for heat."""
         return Errors([
             error
-            for zone in self._zones if zone.calling
+            for zone in self._zones if zone.wants_boiler
             for trv in zone.trvs if trv.climate in zone.heating and (error := self._areas[trv.climate].error) is not None
         ])
 
@@ -214,7 +214,12 @@ class Areas:
         if not any(zone.available for zone in self._zones):
             return None
 
-        return any(zone.calling for zone in self._zones)
+        return any(zone.wants_boiler for zone in self._zones)
+
+    @property
+    def boost(self) -> float:
+        """Return how much warmer the water has to be for the zones that call for heat, the one that needs the most decides."""
+        return max((zone.boost for zone in self._zones if zone.wants_boiler and zone.water_learning), default=0.0)
 
     def refresh(self) -> bool:
         """Discover the TRVs of every zone again, returns True when anything changed."""

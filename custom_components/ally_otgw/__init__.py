@@ -17,6 +17,8 @@ from .const import (
     CONF_ZONES,
     CONF_ZONE_AREA,
     CONF_ZONE_WARMUP_PLANNING,
+    CONF_ZONE_WATER_LEARNING,
+    WATER_LEARNING,
     CONF_NAME,
     WARMUP,
 )
@@ -27,6 +29,7 @@ from .switch import SatHeating
 from .zones import discover_trvs
 from .util import get_climate_entities
 from .entity import zone_device_identifier
+from .boost import WaterLearning, BOOST_STORAGE_VERSION, storage_key as boost_storage_key
 from .warmup import WarmupPlanner, WARMUP_STORAGE_VERSION, storage_key
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
@@ -61,9 +64,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     await warmup.async_load()
     hass.data[DOMAIN][entry.entry_id][WARMUP] = hass.data[DOMAIN][entry.entry_id][CLIMATE].warmup = warmup
 
-    # The device of a zone without planning anymore goes, with its entities
+    # The water temperature learning of the zones that have it turned on, with what it learned before
+    learning = WaterLearning(hass, entry.entry_id, [zone[CONF_ZONE_AREA] for zone in entry.options.get(CONF_ZONES) or [] if zone.get(CONF_ZONE_WATER_LEARNING)])
+    await learning.async_load()
+    hass.data[DOMAIN][entry.entry_id][WATER_LEARNING] = hass.data[DOMAIN][entry.entry_id][CLIMATE].water_learning = learning
+
+    # The device of a zone without planning or learning anymore goes, with its entities
     devices = device_registry.async_get(hass)
-    keep = {zone_device_identifier(entry, area_id) for area_id in warmup.zones}
+    keep = {zone_device_identifier(entry, area_id) for area_id in [*warmup.zones, *learning.zones]}
     prefix = f"{entry.data.get(CONF_NAME)}-zone-"
     for device in device_registry.async_entries_for_config_entry(devices, entry.entry_id):
         if any(domain == DOMAIN and identifier.startswith(prefix) for domain, identifier in device.identifiers) and not device.identifiers & keep:
@@ -97,6 +105,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if (warmup := data.get(WARMUP)) is not None:
             await warmup.async_flush()
 
+        # And what the water temperature learning learned
+        if (learning := data.get(WATER_LEARNING)) is not None:
+            await learning.async_flush()
+
     # Remove the entry from the data dictionary if all components are unloaded successfully
     if unloaded:
         hass.data[DOMAIN].pop(entry.entry_id, None)
@@ -111,6 +123,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """
     # What the warm-up planning learned goes as well
     await Store(hass, WARMUP_STORAGE_VERSION, storage_key(entry.entry_id)).async_remove()
+    await Store(hass, BOOST_STORAGE_VERSION, boost_storage_key(entry.entry_id)).async_remove()
 
     for zone in entry.options.get(CONF_ZONES) or []:
         for trv in discover_trvs(hass, zone[CONF_ZONE_AREA]):

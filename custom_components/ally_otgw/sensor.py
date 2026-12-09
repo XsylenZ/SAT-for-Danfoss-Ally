@@ -14,7 +14,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import CONF_MODE, MODE_SERIAL, CONF_NAME, DOMAIN, COORDINATOR, CLIMATE, MODE_SIMULATOR, CONF_MINIMUM_CONSUMPTION, CONF_MAXIMUM_CONSUMPTION
 from .coordinator import SatDataUpdateCoordinator
-from .entity import SatEntity, SatClimateEntity, SatZoneWarmupEntity, zone_warmup_entities
+from .entity import SatEntity, SatClimateEntity, SatZoneWarmupEntity, SatZoneLearningEntity, zone_warmup_entities, zone_learning_entities
 from .serial import sensor as serial_sensor
 from .simulator import sensor as simulator_sensor
 
@@ -55,6 +55,9 @@ async def async_setup_entry(_hass: HomeAssistant, _config_entry: ConfigEntry, _a
 
     # The warm-up planning of the zones that have it
     _async_add_entities(zone_warmup_entities(_hass, _config_entry, SatWarmupTimeSensor, SatTurnOnAtSensor, SatWarmupSpeedSensor))
+
+    # The water temperature learning of the zones that have it
+    _async_add_entities(zone_learning_entities(_hass, _config_entry, SatBoostSensor))
 
     if coordinator.supports_relative_modulation_management:
         _async_add_entities([SatCurrentPowerSensor(coordinator, _config_entry)])
@@ -440,3 +443,19 @@ class SatWarmupSpeedSensor(SatZoneWarmupEntity, SensorEntity):
             "warming_up": warmup.warming_up,
             "samples": [{"minutes_per_degree": sample.minutes_per_degree, "outside_temperature": sample.outside, "at": sample.at} for sample in warmup.samples],
         }
+
+
+class SatBoostSensor(SatZoneLearningEntity, SensorEntity):
+    """How much warmer than the heating curve the water is made while the zone calls for heat, and whether its call is on hold."""
+    _label = "Water temperature boost"
+    _key = "boost"
+    _attr_icon = "mdi:thermometer-chevron-up"
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+
+    @property
+    def native_value(self) -> float:
+        return self._boost.boost
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"on_hold": self._boost.on_hold}

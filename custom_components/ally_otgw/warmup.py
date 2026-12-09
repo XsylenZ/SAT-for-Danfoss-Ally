@@ -163,7 +163,7 @@ class ZoneWarmup:
             return False
 
         warm_up = self._active
-        if reading >= warm_up.highest + PLATEAU_RISE:
+        if reading >= round(warm_up.highest + PLATEAU_RISE, 2):
             warm_up.highest, warm_up.highest_at = reading, now
 
         # Warm: within a little of the target
