@@ -469,8 +469,22 @@ class SatHeating(SatEntity, SwitchEntity, RestoreEntity):
         if self.heating_curve.value is None:
             return MINIMUM_SETPOINT
 
-        # Plus what the zones that call for heat learned they need on top of it
-        return round(max(self.heating_curve.value + self.pid.output + self.areas.boost, MINIMUM_SETPOINT), 1)
+        setpoint = self.heating_curve.value + self.pid.output
+
+        # Plus what the zones that call for heat learned they need on top of it. That counts from the water the boiler really
+        # makes: below its minimum setpoint it runs at the minimum anyway, so a boost from below that would do nothing
+        if (boost := self.areas.boost) > 0:
+            setpoint = max(setpoint, self.minimum_setpoint_value) + boost
+
+        return round(max(setpoint, MINIMUM_SETPOINT), 1)
+
+    @property
+    def _setpoint_without_boost(self) -> float:
+        """The requested setpoint as the heating curve and the PID want it, without what the zones learned on top."""
+        if self.heating_curve.value is None:
+            return MINIMUM_SETPOINT
+
+        return round(max(self.heating_curve.value + self.pid.output, MINIMUM_SETPOINT), 1)
 
     @property
     def at_maximum_setpoint(self) -> bool:
@@ -633,7 +647,7 @@ class SatHeating(SatEntity, SwitchEntity, RestoreEntity):
             # Calculate an optimal heating curve when we are in the deadband of a real room
             if target_temperature is not None and not self._frost_guard_active and -DEADBAND <= max_error.value <= DEADBAND:
                 self.heating_curve.autotune(
-                    setpoint=self.requested_setpoint - self.areas.boost,
+                    setpoint=self._setpoint_without_boost,
                     target_temperature=target_temperature,
                     outside_temperature=self.current_outside_temperature
                 )

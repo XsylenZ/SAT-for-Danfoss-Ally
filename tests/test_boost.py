@@ -5,7 +5,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.ally_otgw.boost import ZoneBoost, BOOST_STEP, BOOST_DECAY, BOOST_MAXIMUM, STALL_TIME, storage_key
+from custom_components.ally_otgw.boost import ZoneBoost, BOOST_BASE, BOOST_STEP, BOOST_DECAY, BOOST_MAXIMUM, BOOST_STORAGE_VERSION, STALL_OPENING, STALL_TIME, storage_key
 from custom_components.ally_otgw.const import *
 from custom_components.ally_otgw.fake import SatFakeCoordinator
 from custom_components.ally_otgw.switch import SatHeating
@@ -15,8 +15,8 @@ from tests.test_heating import setup, set_trv, ZONE
 MEMBERS = frozenset({"climate.radiator_1"})
 
 
-def observe(zone: ZoneBoost, now: float, reading: float, target: float = 19.5, calling: bool = True, at_maximum: bool = False, offset: float = 1.0) -> bool:
-    return zone.observe(now, calling, target, reading, offset, MEMBERS, at_maximum)
+def observe(zone: ZoneBoost, now: float, reading: float, target: float = 19.5, calling: bool = True, at_maximum: bool = False, offset: float = 1.0, opening: float | None = None) -> bool:
+    return zone.observe(now, calling, target, reading, offset, MEMBERS, at_maximum, opening)
 
 
 def test_a_zone_that_stops_getting_warmer_below_its_target_gets_warmer_water() -> None:
@@ -37,6 +37,22 @@ def test_a_zone_that_stops_getting_warmer_below_its_target_gets_warmer_water() -
     assert not observe(zone, 1500 + STALL_TIME + 60, 19.7)
     assert observe(zone, 1500 + 2 * STALL_TIME, 19.7)
     assert zone.boost == 2 * BOOST_STEP
+
+
+def test_a_trv_that_holds_back_the_heat_itself_isnt_short_of_water_temperature() -> None:
+    zone = ZoneBoost("werkkamer")
+    observe(zone, 0, 20.2, opening=95)
+
+    # Close to its target the TRV closes its valve to about 60%: it regulates, the water is warm enough
+    assert not observe(zone, 600, 20.2, opening=60)
+    assert not observe(zone, 3 * STALL_TIME, 20.2, opening=STALL_OPENING - 1)
+    assert zone.boost == 0
+
+    # Once it opens wide and still doesn't get warmer, the stall time counts from the last time it held back
+    assert not observe(zone, 3 * STALL_TIME + 60, 20.2, opening=STALL_OPENING)
+    assert not observe(zone, 4 * STALL_TIME - 1, 20.2, opening=100)
+    assert observe(zone, 4 * STALL_TIME, 20.2, opening=100)
+    assert zone.boost == BOOST_STEP
 
 
 def test_close_to_the_target_is_close_enough() -> None:
@@ -133,7 +149,7 @@ async def test_learns_through_the_control_loop_and_keeps_it(hass: HomeAssistant,
         clock += STALL_TIME + 1
         await heating.async_control_heating_loop()
         assert heating.areas.boost == BOOST_STEP
-        assert heating.requested_setpoint == round(without + BOOST_STEP, 1)
+        assert heating.requested_setpoint == round(max(without, heating.minimum_setpoint_value) + BOOST_STEP, 1)
         assert heating.extra_state_attributes["zones"]["woonkamer"]["boost"] == BOOST_STEP
 
         # Only while it calls for heat
@@ -190,3 +206,42 @@ async def test_without_learning_nothing_changes(hass: HomeAssistant, entry: Mock
     assert heating.water_learning.zones == {}
     assert heating.areas.boost == 0
     assert hass.states.get("sensor.woonkamer_water_temperature_boost") is None
+
+
+@pytest.mark.parametrize("domains, data, options, config", setup(**{CONF_ZONES: LEARNING}))
+async def test_the_boost_counts_from_the_minimum_setpoint(hass: HomeAssistant, entry: MockConfigEntry, heating: SatHeating, coordinator: SatFakeCoordinator) -> None:
+    await add_trv(hass, "Woonkamer", "radiator_1")
+    await coordinator.async_set_boiler_temperature(50)
+    await heating.async_turn_on()
+
+    set_trv(hass, 20.3, 20.0, "heating")
+    await heating.async_control_heating_loop()
+
+    # Mild outside and close to the target: the heating curve and the PID ask for less than the boiler's minimum
+    without = heating.requested_setpoint
+    assert without < heating.minimum_setpoint_value
+
+    # The boiler runs at its minimum anyway, so the boost goes on top of that, else it would do nothing
+    heating.water_learning.zones["woonkamer"].boost = BOOST_STEP
+    await heating.async_control_heating_loop()
+    assert heating.requested_setpoint == round(heating.minimum_setpoint_value + BOOST_STEP, 1)
+
+
+@pytest.mark.parametrize("domains, data, options, config", setup(**{CONF_ZONES: LEARNING}))
+async def test_a_boost_learned_from_the_heating_curve_starts_over(hass: HomeAssistant, entry: MockConfigEntry, hass_storage) -> None:
+    key = storage_key(entry.entry_id)
+    hass_storage[key] = {"version": BOOST_STORAGE_VERSION, "minor_version": 1, "key": key, "data": {
+        "woonkamer": {"boost": 15.0},
+        "werkkamer": {"boost": 6.0, "base": BOOST_BASE},
+    }}
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    # 15 on top of the minimum setpoint would be far too warm: it learns it again
+    assert hass.data[DOMAIN][entry.entry_id][WATER_LEARNING].zones["woonkamer"].boost == 0
+
+    # And saves that, while what another zone learned is kept
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass_storage[key]["data"] == {"woonkamer": {"boost": 0.0, "base": BOOST_BASE}, "werkkamer": {"boost": 6.0, "base": BOOST_BASE}}

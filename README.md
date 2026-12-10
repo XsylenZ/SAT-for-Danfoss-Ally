@@ -242,7 +242,14 @@ how much warmer than the heating curve the water has to be for that zone:
 
 - While the zone calls for heat and is more than 0.2 °C below its target plus the setpoint offset,
   with the mean reading of its TRVs not rising 0.1 °C for 20 minutes, the water gets 3 °C warmer
-  for it (at most 30 °C on top of the heating curve and the PID). Then it gets another 20 minutes.
+  for it (at most 30 °C). Then it gets another 20 minutes.
+- Only while a valve of its heating TRVs is at least 85% open. Close to its target a TRV closes its
+  valve partly by itself: then it holds back the heat, the water isn't short, and the 20 minutes
+  start over. TRVs that don't report their valve opening don't hold it back.
+- The boost counts from the water the boiler really makes: the heating curve plus the PID, but
+  never less than the minimum setpoint. Below that the boiler runs at its minimum anyway, so a
+  boost counted from the heating curve would do nothing on mild days. (A boost learned before this
+  counted from the heating curve, so it starts over once.)
 - That boost is kept, also across restarts, and used from the start the next time the zone calls.
   After every call that reached the target without needing more, 1 °C comes off again, so it
   settles at what the zone needs.

@@ -1,8 +1,9 @@
 """Water temperature learning: learn, per zone, how much warmer than the heating curve the water has to be for it.
 
 The heating curve and the PID are the same for every zone, while the radiators are not: a small radiator needs warmer water
-to heat its room than a large one. Once a zone stops getting warmer while it is still below its target, we add a boost to
-the water temperature, step by step. That boost is kept for the next time the zone calls for heat, and taken off a little
+to heat its room than a large one. Once a zone stops getting warmer while it is still below its target with its valve wide
+open, we add a boost to the water temperature, step by step. The boost counts from the water the boiler really makes, so
+never from below its minimum setpoint: below that, a warmer heating curve doesn't make warmer water. That boost is kept for the next time the zone calls for heat, and taken off a little
 after every time it reached its target without needing more, so it settles at what the zone really needs.
 
 A zone that doesn't get warmer anymore even at the maximum setpoint has a radiator that can't do more. Then the boiler would
@@ -27,6 +28,9 @@ _LOGGER = logging.getLogger(__name__)
 
 BOOST_STORAGE_VERSION = 1
 
+# Stored with every boost since it counts from the minimum setpoint, before that it counted from the heating curve
+BOOST_BASE = "minimum_setpoint"
+
 # Added each time the zone stopped getting warmer below its target, and the most it can learn
 BOOST_STEP = 3.0
 BOOST_MAXIMUM = 30.0
@@ -38,6 +42,9 @@ BOOST_DECAY = 1.0
 STALL_TIME = 1200
 STALL_RISE = 0.1
 STALL_MARGIN = 0.2
+
+# Only with a valve open at least this far: with it further closed, the TRV holds back the heat itself, the water isn't short
+STALL_OPENING = 85.0
 
 # Reached the target plus offset at the end of a call
 REACHED_MARGIN = 0.2
@@ -71,8 +78,11 @@ class ZoneBoost:
         """Return True when the zone doesn't get warmer even at the maximum setpoint, so its call doesn't count for now."""
         return self._call is not None and self._call.hold is not None
 
-    def observe(self, now: float, calling: bool, target: float | None, reading: float | None, offset: float, members: frozenset[str] | None, at_maximum: bool) -> bool:
-        """Follow the zone, returns True when its boost changed."""
+    def observe(
+        self, now: float, calling: bool, target: float | None, reading: float | None, offset: float, members: frozenset[str] | None, at_maximum: bool,
+        opening: float | None = None
+    ) -> bool:
+        """Follow the zone, returns True when its boost changed. The opening is the widest open valve of its heating TRVs, if known."""
         if target is None or reading is None:
             self._call = None
             return False
@@ -105,6 +115,11 @@ class ZoneBoost:
                 call.hold = None
                 call.highest, call.highest_at, call.last_step = reading, now, now
 
+            return False
+
+        # The TRV is holding back the heat itself, close to its target: not stuck, so the stall time starts over
+        if opening is not None and opening < STALL_OPENING:
+            call.highest_at = now
             return False
 
         if deficit <= STALL_MARGIN or now - call.highest_at < STALL_TIME or now - call.last_step < STALL_TIME:
@@ -142,8 +157,16 @@ class WaterLearning:
         # Zones without learning keep what they learned, for when it is turned on again
         self._other = {area_id: value for area_id, value in data.items() if area_id not in self._area_ids}
         for area_id in self._area_ids:
+            stored = data.get(area_id) or {}
+
+            # Learned when the boost still counted from the heating curve, it would be too warm now: start over
+            if stored and stored.get("base") != BOOST_BASE:
+                _LOGGER.info("The water temperature boost of zone %s now counts from the minimum setpoint, learning it again", area_id)
+                self._dirty = True
+                continue
+
             try:
-                self.zones[area_id] = ZoneBoost(area_id, (data.get(area_id) or {}).get("boost", 0.0))
+                self.zones[area_id] = ZoneBoost(area_id, stored.get("boost", 0.0))
             except (AttributeError, TypeError, ValueError) as exception:
                 _LOGGER.warning("Could not read the water temperature learning of zone %s, starting over: %s", area_id, exception)
 
@@ -162,7 +185,7 @@ class WaterLearning:
             listener()
 
     def _data(self) -> dict[str, Any]:
-        return {**self._other, **{area_id: {"boost": zone.boost} for area_id, zone in self.zones.items()}}
+        return {**self._other, **{area_id: {"boost": zone.boost, "base": BOOST_BASE} for area_id, zone in self.zones.items()}}
 
     async def async_flush(self) -> None:
         """Save right away what is still waiting to be saved, before the integration unloads."""
@@ -188,7 +211,7 @@ class WaterLearning:
                 continue
 
             target, reading, members = areas.temperatures(zone) or (None, None, None)
-            learned |= learning.observe(now, zone.calling, target, reading, zone.setpoint_offset, members, at_maximum)
+            learned |= learning.observe(now, zone.calling, target, reading, zone.setpoint_offset, members, at_maximum, zone.widest_opening)
             held |= zone.on_hold != learning.on_hold
 
             zone.boost = learning.boost

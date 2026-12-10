@@ -113,6 +113,9 @@ class Zone:
         self.waiting: list[str] = []
         self.opening: float = 0.0
 
+        # How far the widest open valve of its heating TRVs is, None when none of them tells us
+        self.widest_opening: float | None = None
+
         # Set by the water temperature learning: how much warmer the water has to be for this zone, and whether its call is on hold
         self.boost: float = 0.0
         self.on_hold: bool = False
@@ -138,6 +141,7 @@ class Zone:
         self.available = len(available) > 0
         self.heating = [trv.climate for trv in heating]
         self.opening = sum(opening(hass, trv) for trv in heating)
+        self.widest_opening = max((valve for trv in heating if (valve := valve_opening(hass, trv)) is not None), default=None)
 
         # Nobody in this zone wants heat (anymore)
         if not heating:
